@@ -1,0 +1,56 @@
+Echo community — full-app smoke over REAL MySQL + REAL Redis
+=============================================================
+Date:    2026-09-08
+Project: Echo Community (local prototype)
+Claims:  claim.echo.multilevel_cache (read path + write path),
+         claim.echo.redis_zset_ranking (hot rank over real Redis ZSet),
+         claim.echo.aho_corasick (sensitive-word filter in the real write path)
+Test class: com.echo.community.RealStackSmokeTest  (@SpringBootTest, @ActiveProfiles("stack"))
+
+Infrastructure (NOT substitutes)
+--------------------------------
+  MySQL: throwaway MySQL 8.0.28 on 127.0.0.1:3307 (schema-mysql.sql applied; DB "echo",
+         user/password echo/echo matching application.yml). A one-off instance booted for
+         this smoke, not the long-running MySQL80 service — no existing data was modified.
+  Redis: embedded-redis 0.6 bundles native redis-server 2.8.19, booted on 127.0.0.1:6379.
+  Stack: the FULL Spring context, i.e. production beans @Profile("!test"): RedisCacheGateway
+         (spring-data-redis/Lettuce) + RedisRankGateway (StringRedisTemplate) + MyBatis-Plus
+         mappers against the REAL MySQL datasource. No H2, no in-memory gateways, no mocks.
+
+Command
+-------
+  mvn -B -Dtest=RealStackSmokeTest test
+
+Result: 3/3 PASS (BUILD SUCCESS)
+  postDetailCacheReadPathAgainstRealMySQLAndRedis        (pass)
+  idempotentLikeAndCommentAndHotRankAgainstRealMySQLAndRedis (pass)
+  sensitiveWordRejectedByAhoCorasick                     (pass)
+
+What the smoke actually exercised (end to end over the real protocol)
+---------------------------------------------------------------------
+  1. CREATE post via POST /api/posts  -> MyBatis-Plus INSERT into REAL MySQL "post" + "post_stat".
+  2. READ post detail via GET /api/posts/{id}:
+       - L1/L2 miss -> loader SELECTs from REAL MySQL -> value propagated to real Redis L2
+         (verified: redis hasKey "post:detail:<id>" == true, cross-process write).
+       - Second GET served from cache; still returns the correct id/title from MySQL.
+  3. Write path feedback: each read increments view_count in real MySQL; after 3 reads
+     the post_stat row's view_count == 3 (verified via a direct MyBatis selectById, not cache).
+  4. Idempotent LIKE: unique(post_id,user_id) + DuplicateKeyException -> first true, second false
+     (real MySQL constraint, not memory).
+  5. COMMENT write touches real MySQL + evicts the post cache.
+  6. HOT RANK: create(+10)/like(+3) accumulate into real Redis ZSet "rank:hot:post";
+     the new post is present in reverseRange top-10, and GET /api/rank/hot returns 200.
+  7. SENSITIVE WORD: publishing content containing the configured Aho-Corasick word is
+     rejected with 422 CONTENT_REJECTED (real write path, not a unit-level filter test).
+
+Scope / NOT claimed
+-------------------
+This smoke increases evidence for the cache READ-path + real-stack wiring and the ranking / filter
+write path. It does NOT resolve (still registered limits):
+  - cache invalidation + rank increment run inside the write transaction, before commit
+    (a rollback does not undo them);
+  - non-atomic unlock (get-compare-delete), not Lua CAS;
+  - hot-list N+1;
+  - X-User-Id identity is trusted straight from the request header.
+It also does NOT claim: transactional atomicity, MQ / event-driven consistency, full-text search,
+production throughput (QPS/P99), availability, multi-tenancy or horizontal scale.

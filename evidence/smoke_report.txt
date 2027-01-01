@@ -1,0 +1,32 @@
+Echo community — real Redis L2 cache smoke record
+==================================================
+Date:    2026-09-07
+Project: Echo Community (local prototype)
+Claim:   claim.echo.multilevel_cache
+
+Smoke procedure
+---------------
+Booted a real redis-server (Redis 2.8.19 64-bit, from the Maven test artifact
+com.github.kstyrc:embedded-redis:0.6 which bundles the native Windows binary) on
+127.0.0.1:6379. Wired the PRODUCTION cache gateway (com.echo.community.cache.RedisCacheGateway,
+@Profile("!test")) via spring-data-redis StringRedisTemplate over Lettuce, and drove the
+PostCacheService read path end to end.
+
+Observed over the real Redis protocol
+-------------------------------------
+  1. PUT / read round-trip through Redis L2 (key "post:detail:1"). After a miss, the
+     loader's value is present in Redis (`hasKey` true) — real cross-process L2 write.
+  2. Logical expiration + stale-while-revalidate: an expired local entry is still served
+     to the caller while a single async rebuild refreshes it.
+  3. Single-mutex rebuild: Redis SET NX lock ensures only one concurrent rebuild runs.
+  4. Null-value caching: an empty result is written to Redis L2 (key "post:detail:99")
+     and served from cache, so the loader is not re-invoked.
+
+Result: PASS (3/3). No in-memory gateway, H2, or mock was used — the only substitute is
+that the Redis binary is a bundled local redis-server process, not a managed cloud Redis.
+
+Scope / not claimed
+-------------------
+This smoke evidences the Redis L2 cache read-path and mutex only. It does NOT claim:
+transaction atomicity, atomic unlock, message-queue / event consistency, full-text
+search, production throughput (QPS/P99), availability, multi-tenancy, or horizontal scale.

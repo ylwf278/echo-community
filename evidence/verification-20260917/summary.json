@@ -1,0 +1,51 @@
+{
+  "checked_at": "2026-09-17T16:56:31.752690+08:00",
+  "checks": [
+    {
+      "name": "com.echo.community.cache.PostCacheServiceTest",
+      "tests": "1",
+      "failures": "0",
+      "errors": "0",
+      "skipped": "0"
+    },
+    {
+      "name": "com.echo.community.cache.RealRedisCacheIntegrationTest",
+      "tests": "3",
+      "failures": "0",
+      "errors": "0",
+      "skipped": "0"
+    },
+    {
+      "name": "com.echo.community.moderation.AcSensitiveWordFilterTest",
+      "tests": "2",
+      "failures": "0",
+      "errors": "0",
+      "skipped": "0"
+    },
+    {
+      "name": "com.echo.community.PostControllerIntegrationTest",
+      "tests": "2",
+      "failures": "0",
+      "errors": "0",
+      "skipped": "0"
+    },
+    {
+      "name": "com.echo.community.rank.HotRankServiceTest",
+      "tests": "1",
+      "failures": "0",
+      "errors": "0",
+      "skipped": "0"
+    }
+  ],
+  "commands": [
+    "mvn test -Dtest=PostControllerIntegrationTest,PostCacheServiceTest,AcSensitiveWordFilterTest,HotRankServiceTest -Dspring.profiles.active=test",
+    "mvn test -Dtest=RealRedisCacheIntegrationTest"
+  ],
+  "real_stack": {
+    "rerun": false,
+    "historical_report": "evidence/smoke_report_stack.txt",
+    "historical_date": "2026-09-08",
+    "reason": "No confirmed disposable MySQL endpoint on 3307; Docker daemon unavailable. No existing MySQL service used."
+  },
+  "boundary": "6 H2/in-memory tests and 3 real Redis tests; no new MySQL, production, QPS or atomic-unlock claims."
+}

@@ -1,0 +1,58 @@
+Echo community — real Redis L2 cache test report
+================================================
+Date:       2026-09-07
+Project:    Echo Community (local prototype)
+Claim:      Caffeine L1 + Redis L2, logical expiration,
+            stale-while-revalidate, single-mutex rebuild, null-value caching
+Test class: com.echo.community.cache.RealRedisCacheIntegrationTest
+
+Command:
+  mvn -B -Dtest=RealRedisCacheIntegrationTest test
+
+Result:
+  Tests run: 3, Failures: 0, Errors: 0, Skipped: 0   (BUILD SUCCESS)
+  RealRedisCacheIntegrationTest: Tests run: 3, Failures: 0, Errors: 0, Skipped: 0
+  Time elapsed: 4.898 s
+
+Environment:
+  OS:        Windows 11
+  Java:      24.0.1 (jdk-24)
+  Maven:     3.6.3
+  Stack:     Spring Boot 3.3.5, spring-boot-starter-data-redis (Lettuce), Caffeine,
+             mysql-connector-j, MyBatis-Plus 3.5.9
+  Redis:     Redis 2.8.19 64 bit (standalone), bound to 127.0.0.1:6379; the native
+             Windows binary is bundled in the Maven test dependency
+             com.github.kstyrc:embedded-redis:0.6 (no external install, no Docker,
+             no sudo). RedisCacheGateway is the production @Profile("!test") bean,
+             driven through spring-data-redis StringRedisTemplate over a real
+             redis-server process on 127.0.0.1:6379.
+
+Test cases (all PASS):
+  1. logicalExpiryAndMutexRebuildAgainstRealRedis
+     - L1/L2 miss -> loader runs once, value propagated to real Redis L2
+       (player key "post:detail:1" present in Redis).
+     - Next read serves the stale local value immediately and schedules one async
+       rebuild; the Redis SET NX lock guarantees exactly ONE rebuild runs.
+     - After the rebuild completes, the fresh value is served from the real path.
+  2. nullValueIsCachedAcrossRealRedis
+     - Loader returns empty -> an empty marker is cached into real Redis L2
+       (key "post:detail:99" present).
+     - A subsequent read is served from the cached empty marker WITHOUT re-invoking
+       the loader (null-safe, avoids a re-population thundering herd).
+  3. redisLockIsExclusiveThenReleased
+     - Redis SET NX acquires the rebuild lock; a second acquire is rejected
+       (exclusive); unlock on matching token releases it; re-acquire succeeds.
+
+Proof of real infrastructure (no in-memory gateways, no H2, no mocks):
+  - CacheGateway implementation under test is RedisCacheGateway (production bean),
+    NOT InMemoryCacheGateway. The object under test is wired with
+    new RedisCacheGateway(StringRedisTemplate, ObjectMapper) backed by a real
+    redis-server process on 127.0.0.1:6379.
+  - Redis server banner observed: "Redis 2.8.19 (00000000/0) 64 bit ... stand alone".
+
+Registered limits that REMAIN true (this report does not resolve them):
+  - Redis unlock is non-atomic (get-compare-delete); cache/rank writes execute before
+    the write transaction commits, so a rollback does not undo them; hot list N+1.
+  - This report evidences the cache read-path/L2 + mutex over real Redis. It does NOT
+    claim transactional atomicity, message-queue/event consistency, full-text search,
+    production throughput (QPS/P99/availability), multi-tenancy or horizontal scale.

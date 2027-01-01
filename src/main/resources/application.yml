@@ -1,0 +1,20 @@
+spring:
+  application:
+    name: echo-community
+  datasource:
+    url: jdbc:mysql://localhost:3306/echo?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai
+    username: echo
+    password: echo
+    driver-class-name: com.mysql.cj.jdbc.Driver
+  data:
+    redis:
+      host: localhost
+      port: 6379
+      timeout: 2s
+
+mybatis-plus:
+  configuration:
+    map-underscore-to-camel-case: true
+
+server:
+  port: 8080

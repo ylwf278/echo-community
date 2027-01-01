@@ -1,0 +1,6 @@
+[INFO] Running com.echo.community.cache.RealRedisCacheIntegrationTest
+[INFO] Tests run: 3, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 9.793 s -- in com.echo.community.cache.RealRedisCacheIntegrationTest
+[INFO] Tests run: 3, Failures: 0, Errors: 0, Skipped: 0
+[INFO] BUILD SUCCESS
+[INFO] Total time:  18.705 s
+[INFO] Finished at: 2026-09-17T16:50:20+08:00
